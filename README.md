@@ -2,11 +2,13 @@
 
 Small CUDA kernels from learning GPU programming on a 4 GB laptop GPU, with measurements for the memory and matrix multiply ones.
 
-**Best result so far:** a matrix multiply that runs faster than NVIDIA's cuBLAS at 5 of the 6 sizes I tested, on an RTX 3050 Laptop GPU. The same kernel loses at every size on a Tesla T4.
+**Best result so far:** a matrix multiply that runs faster than NVIDIA's cuBLAS at 5 of the 6 sizes I tested, on an RTX 3050 Laptop GPU, and at 4 of 6 on an RTX 4050 Laptop GPU. It loses at every size on a Tesla T4.
 
 **The main lesson so far:** a GPU is often slow because it is waiting for data, not because it is short on compute.
 
 ## Matrix multiply against cuBLAS
+
+### RTX 3050 Laptop
 
 Square, single precision, random inputs. Median of 41 rounds of wall-clock time, alternating the two, with no profiler attached.
 
@@ -21,9 +23,24 @@ Square, single precision, random inputs. Median of 41 rounds of wall-clock time,
 
 The largest difference from cuBLAS in any output value was 3.4e-04, at size 4096.
 
-**What this does not show.** cuBLAS handles any size, shape and GPU. This kernel only handles square matrices whose size is a multiple of 256, and it was tuned on this one GPU at 1024.
+**What this does not show.** cuBLAS handles any size, shape and GPU. This kernel only handles square matrices whose size is a multiple of 256, and it was tuned on the RTX 3050 at 1024.
 
 **Why 1280 loses (likely).** Each block computes a 128 x 256 piece, and one block runs per SM. Size 1280 needs 50 blocks on 16 SMs, so the last round has 2 blocks and 14 idle SMs. Sizes 1024, 2048, 3072 and 4096 divide evenly.
+
+### RTX 4050 Laptop
+
+The same kernel with no changes, compiled for this GPU and run once on a friend's laptop:
+
+| Size | This kernel | cuBLAS | Speedup | Rounds won |
+|---|---|---|---|---|
+| 1024 | 0.330 ms | 0.332 ms | 1.01x (a tie) | 28/41 |
+| 1280 | 0.638 ms | 0.605 ms | 0.95x (slower) | 1/41 |
+| 1536 | 0.995 ms | 1.044 ms | **1.05x** | 40/41 |
+| 2048 | 2.325 ms | 2.447 ms | **1.05x** | 41/41 |
+| 3072 | 8.110 ms | 8.643 ms | **1.07x** | 41/41 |
+| 4096 | 18.43 ms | 20.96 ms | **1.14x** | 41/41 |
+
+The program used for this run compared the outputs with cuBLAS but did not check separately for NaN values. The later versions in this repo do.
 
 ### On a Tesla T4 it loses
 
@@ -41,6 +58,21 @@ Same program on a Google Colab T4 (Turing, CUDA 13.0), first run:
 "SMs kept busy" is calculated, not measured: the number of blocks divided by the slots they take up on 40 SMs. The worst loss is where the most SMs sit idle, and the smallest losses are where nearly all of them have work. That is not the whole story, since it still loses at 98%. A T4 SM has 64 cores against 128 on the RTX 3050, and the block, tile and register sizes were all chosen for the RTX 3050.
 
 Changing the register cap (192 to 255) made no real difference on the T4.
+
+### A smaller block is steadier
+
+A second kernel (`chhoti` in `race/teen_team.cu`) computes 128 x 128 per block instead of 128 x 256, with two blocks per SM. Speedup over cuBLAS on the RTX 3050, same run for both:
+
+| Size | 128 x 256 | 128 x 128 |
+|---|---|---|
+| 1024 | **1.11x** | 1.09x |
+| 1280 | 0.85x | **0.99x** |
+| 1536 | 1.01x | **1.10x** |
+| 2048 | **1.13x** | 1.11x |
+| 3072 | 1.12x | 1.12x |
+| 4096 | **1.16x** | 1.14x |
+
+It gives up a little at some sizes and nearly removes the loss at 1280. That 0.99x was a good run: measured again it was 0.96x to 0.97x, so 1280 is still a loss. I timed 12 versions of this kernel at 1280 (`race/chhoti_tune.cu`) and none beat cuBLAS.
 
 ### How it got there
 
@@ -65,11 +97,12 @@ GPU cycles at 1024 x 1024, measured with Nsight Compute (`ncu`). At best, the mu
 
 - **Writing C four values at a time first made it 6% slower.** It pushed register use up, so only one block fitted on each SM instead of two. Capping registers at 128 brought the second block back and turned it into a win.
 - **Smaller blocks (`chhoti.cu`) were about 38% slower,** even with more blocks per SM. Threads spent much longer waiting on shared memory.
+- **Dividing the work evenly was not enough.** For 1280 I tried 160 x 160 blocks, which give exactly 4 per SM. It was the slowest of the three block sizes there, at 0.82x.
 - **One thing I cannot explain yet.** The final kernel uses 207 registers with no cap and takes 866,000 cycles. Capped at 208, it takes 763,000. The compiler is probably ordering the instructions differently.
 
 ### Who did what
 
-I built this with an AI assistant (Claude). I typed the kernels up to `shaadi32c.cu` with its guidance, and ran and profiled everything on my laptop. Stepping `k` by 4 and double buffering were my ideas. Claude wrote the code for `khidki.cu`, `dbl.cu`, `dbl2.cu`, `bada2.cu`, the final kernel and the benchmark. The final kernel was the fastest of 16 generated and timed variants. Rewriting these from memory is next on my list.
+I built this with an AI assistant (Claude). I typed the kernels up to `shaadi32c.cu` with its guidance, and ran and profiled everything on my laptop. Stepping `k` by 4 and double buffering were my ideas. Claude wrote the code for `khidki.cu`, `dbl.cu`, `dbl2.cu`, `bada2.cu`, the final kernels in `race/` and the benchmarks. The 128 x 256 kernel was the fastest of 16 generated and timed variants. Rewriting these from memory is next on my list.
 
 ## Other findings
 
@@ -135,6 +168,8 @@ nvcc -std=c++17 -O2 -arch=sm_86 --maxrregcount=208 check.cu -o check -lcublas
 
 `tera` is this kernel, `tera/NV` below 1 means it was faster, `tera jeeta` is rounds won, and `max farq` is the largest difference from cuBLAS.
 
+To compare the block sizes, build `teen_team.cu` the same way without `--maxrregcount`. There, above 1 means faster than cuBLAS.
+
 A single kernel:
 
 ```bash
@@ -145,12 +180,11 @@ nvcc -O2 tiled.cu -o tiled
 
 Here `galat` is the number of wrong results, so `galat = 0` means every value matched. `tez` means faster.
 
-**Setup:** RTX 3050 Laptop GPU (4 GB), Ryzen 5 7535HS, Ubuntu 24.04 on WSL2, CUDA 13.5.
+**Main setup:** RTX 3050 Laptop GPU (4 GB), Ryzen 5 7535HS, Ubuntu 24.04 on WSL2, CUDA 13.5.
 
 ## Next
 
 - Rewrite the double-buffered kernel from memory
-- Smaller blocks, chosen by matrix size and GPU, to fix 1280 and the T4
-- Test on an RTX 4050
+- Run the 128 x 128 kernel on the RTX 4050 and the T4
 
 Earlier work: [llm-inference-4gb](https://github.com/Vaidik-Dave23/llm-inference-4gb), LLM inference benchmarks on the same laptop.

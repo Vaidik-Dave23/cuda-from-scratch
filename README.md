@@ -2,7 +2,7 @@
 
 Small CUDA kernels from learning GPU programming on a 4 GB laptop GPU, with measurements for the memory and matrix multiply ones.
 
-**Best result so far:** a matrix multiply that runs faster than NVIDIA's cuBLAS at 5 of the 6 sizes I tested, on one GPU (RTX 3050 Laptop).
+**Best result so far:** a matrix multiply that runs faster than NVIDIA's cuBLAS at 5 of the 6 sizes I tested, on an RTX 3050 Laptop GPU. The same kernel loses at every size on a Tesla T4.
 
 **The main lesson so far:** a GPU is often slow because it is waiting for data, not because it is short on compute.
 
@@ -24,6 +24,23 @@ The largest difference from cuBLAS in any output value was 3.4e-04, at size 4096
 **What this does not show.** cuBLAS handles any size, shape and GPU. This kernel only handles square matrices whose size is a multiple of 256, and it was tuned on this one GPU at 1024.
 
 **Why 1280 loses (likely).** Each block computes a 128 x 256 piece, and one block runs per SM. Size 1280 needs 50 blocks on 16 SMs, so the last round has 2 blocks and 14 idle SMs. Sizes 1024, 2048, 3072 and 4096 divide evenly.
+
+### On a Tesla T4 it loses
+
+Same program on a Google Colab T4 (Turing, CUDA 13.0), first run:
+
+| Size | This kernel | cuBLAS | Time vs cuBLAS | SMs kept busy |
+|---|---|---|---|---|
+| 1024 | 0.651 ms | 0.451 ms | 1.44x | 80% |
+| 1280 | 1.668 ms | 0.748 ms | 2.23x | 62% |
+| 1536 | 2.016 ms | 1.699 ms | 1.19x | 90% |
+| 2048 | 5.523 ms | 3.616 ms | 1.53x | 80% |
+| 3072 | 17.15 ms | 12.07 ms | 1.42x | 90% |
+| 4096 | 35.43 ms | 30.06 ms | 1.18x | 98% |
+
+"SMs kept busy" is calculated, not measured: the number of blocks divided by the slots they take up on 40 SMs. The worst loss is where the most SMs sit idle, and the smallest losses are where nearly all of them have work. That is not the whole story, since it still loses at 98%. A T4 SM has 64 cores against 128 on the RTX 3050, and the block, tile and register sizes were all chosen for the RTX 3050.
+
+Changing the register cap (192 to 255) made no real difference on the T4.
 
 ### How it got there
 
@@ -133,7 +150,7 @@ Here `galat` is the number of wrong results, so `galat = 0` means every value ma
 ## Next
 
 - Rewrite the double-buffered kernel from memory
-- Fix 1280 by picking the block size to suit the matrix size
-- Test on a second GPU
+- Smaller blocks, chosen by matrix size and GPU, to fix 1280 and the T4
+- Test on an RTX 4050
 
 Earlier work: [llm-inference-4gb](https://github.com/Vaidik-Dave23/llm-inference-4gb), LLM inference benchmarks on the same laptop.

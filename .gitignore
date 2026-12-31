@@ -3,3 +3,4 @@
 !*.cu
 !README.md
 !.gitignore
+05_matmul/race/dost*

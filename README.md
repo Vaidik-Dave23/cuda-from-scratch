@@ -29,18 +29,18 @@ The largest difference from cuBLAS in any output value was 3.4e-04, at size 4096
 
 ### RTX 4050 Laptop
 
-The same kernel with no changes, compiled for this GPU and run once on a friend's laptop:
+The same kernel with no changes, compiled for this GPU and run twice on a friend's laptop. Times are from the second run, with the laptop in performance mode:
 
-| Size | This kernel | cuBLAS | Speedup | Rounds won |
-|---|---|---|---|---|
-| 1024 | 0.330 ms | 0.332 ms | 1.01x (a tie) | 28/41 |
-| 1280 | 0.638 ms | 0.605 ms | 0.95x (slower) | 1/41 |
-| 1536 | 0.995 ms | 1.044 ms | **1.05x** | 40/41 |
-| 2048 | 2.325 ms | 2.447 ms | **1.05x** | 41/41 |
-| 3072 | 8.110 ms | 8.643 ms | **1.07x** | 41/41 |
-| 4096 | 18.43 ms | 20.96 ms | **1.14x** | 41/41 |
+| Size | This kernel | cuBLAS | Speedup | Rounds won | Speedup in the first run (default mode) |
+|---|---|---|---|---|---|
+| 1024 | 0.305 ms | 0.303 ms | 0.99x (about even) | 8/41 | 1.01x |
+| 1280 | 0.556 ms | 0.552 ms | 0.99x (slower) | 6/41 | 0.95x |
+| 1536 | 0.900 ms | 0.949 ms | **1.06x** | 41/41 | 1.05x |
+| 2048 | 2.081 ms | 2.217 ms | **1.07x** | 41/41 | 1.05x |
+| 3072 | 7.020 ms | 7.447 ms | **1.06x** | 41/41 | 1.07x |
+| 4096 | 16.03 ms | 17.72 ms | **1.11x** | 41/41 | 1.14x |
 
-The program used for this run compared the outputs with cuBLAS but did not check separately for NaN values. The later versions in this repo do.
+The program used for these runs compared the outputs with cuBLAS but did not check separately for NaN values. The later versions in this repo do.
 
 ### On a Tesla T4 it loses
 
